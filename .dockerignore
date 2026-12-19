@@ -1,0 +1,5 @@
+vendor
+.env
+database/database.sqlite
+storage/logs/*.log
+.git
