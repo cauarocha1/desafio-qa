@@ -54,12 +54,25 @@ class MedicaoController extends Controller
     {
         $medicao = $this->medicaoDaEmpresa($request, $id);
 
-        $request->validate([
-            'obra_id' => ['sometimes', 'required', $this->obraDaEmpresa($request)],
-        ]);
+        // Mesmas regras do registro, mas cada campo só é validado se vier
+        // ("sometimes"): a edição continua parcial.
+        $regras = array_map(fn (array $regra) => ['sometimes', ...$regra], $this->regrasDaMedicao($request));
 
-        // O autor é sempre quem registrou a medição: user_id nunca vem do cliente.
-        $medicao->update($request->except('user_id'));
+        // Só os campos validados são gravados: status e user_id enviados
+        // pelo cliente são descartados aqui.
+        $dados = $request->validate($regras);
+
+        if (isset($dados['placa'])) {
+            $dados['placa'] = strtoupper($dados['placa']);
+        }
+
+        // Regra 2: o status é recalculado toda vez que a temperatura mudar.
+        if (isset($dados['temperatura'])) {
+            $dados['temperatura'] = (float) $dados['temperatura'];
+            $dados['status'] = $this->statusPela($dados['temperatura']);
+        }
+
+        $medicao->update($dados);
 
         return new MedicaoResource($medicao);
     }
