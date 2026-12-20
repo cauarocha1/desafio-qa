@@ -1,0 +1,40 @@
+# Roda a suíte de testes em todo PR para a main e em todo push na main.
+# Se algum teste falhar, o PR mostra o check vermelho antes do merge.
+name: Testes
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v4
+
+      # Mesma versão do PHP usada no Docker do projeto (php:8.4-cli).
+      - name: Instalar o PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: pdo_sqlite, sqlite3
+          coverage: none
+
+      - name: Instalar as dependências
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Preparar o .env
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+
+      # O phpunit.xml já usa SQLite em memória: não precisa de banco de verdade.
+      - name: Rodar os testes
+        run: php artisan test
