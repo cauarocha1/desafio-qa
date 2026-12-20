@@ -9,6 +9,8 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Exists;
 
 class MedicaoController extends Controller
 {
@@ -32,7 +34,7 @@ class MedicaoController extends Controller
     public function store(Request $request): JsonResponse
     {
         $dados = $request->validate([
-            'obra_id' => 'required|exists:obras,id',
+            'obra_id' => ['required', $this->obraDaEmpresa($request)],
             'placa' => 'required|string|max:8',
             'temperatura' => 'required',
             'medido_em' => 'required|date',
@@ -50,24 +52,48 @@ class MedicaoController extends Controller
         return (new MedicaoResource($medicao))->response()->setStatusCode(201);
     }
 
-    public function show(int $id): MedicaoResource
+    public function show(Request $request, int $id): MedicaoResource
     {
-        return new MedicaoResource(Medicao::findOrFail($id));
+        return new MedicaoResource($this->medicaoDaEmpresa($request, $id));
     }
 
     public function update(Request $request, int $id): MedicaoResource
     {
-        $medicao = Medicao::findOrFail($id);
+        $medicao = $this->medicaoDaEmpresa($request, $id);
 
-        $medicao->update($request->all());
+        $request->validate([
+            'obra_id' => ['sometimes', 'required', $this->obraDaEmpresa($request)],
+        ]);
+
+        // O autor é sempre quem registrou a medição: user_id nunca vem do cliente.
+        $medicao->update($request->except('user_id'));
 
         return new MedicaoResource($medicao);
     }
 
-    public function destroy(int $id): Response
+    public function destroy(Request $request, int $id): Response
     {
-        Medicao::findOrFail($id)->delete();
+        $this->medicaoDaEmpresa($request, $id)->delete();
 
         return response()->noContent();
+    }
+
+    /**
+     * Busca a medição só entre as obras da empresa de quem está logado.
+     * Medição de outra empresa responde 404, como se não existisse (regra 6).
+     */
+    private function medicaoDaEmpresa(Request $request, int $id): Medicao
+    {
+        return Medicao::whereHas('obra', fn ($obra) => $obra->where('empresa_id', $request->user()->empresa_id))
+            ->findOrFail($id);
+    }
+
+    /**
+     * Aceita só obra da empresa de quem está logado. Obra de outra empresa
+     * recebe a mesma resposta de obra inexistente (422), sem revelar que existe.
+     */
+    private function obraDaEmpresa(Request $request): Exists
+    {
+        return Rule::exists('obras', 'id')->where('empresa_id', $request->user()->empresa_id);
     }
 }
