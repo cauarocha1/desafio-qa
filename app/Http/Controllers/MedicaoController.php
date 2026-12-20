@@ -33,18 +33,11 @@ class MedicaoController extends Controller
 
     public function store(Request $request): JsonResponse
     {
-        $dados = $request->validate([
-            'obra_id' => ['required', $this->obraDaEmpresa($request)],
-            'placa' => 'required|string|max:8',
-            'temperatura' => 'required',
-            'medido_em' => 'required|date',
-            'observacao' => 'nullable|string|max:500',
-        ]);
+        $dados = $request->validate($this->regrasDaMedicao($request));
 
-        $temperatura = (float) $dados['temperatura'];
-
-        $dados['temperatura'] = $temperatura;
-        $dados['status'] = ($temperatura > 150 && $temperatura < 170) ? 'aprovado' : 'reprovado';
+        $dados['placa'] = strtoupper($dados['placa']);
+        $dados['temperatura'] = (float) $dados['temperatura'];
+        $dados['status'] = $this->statusPela($dados['temperatura']);
         $dados['user_id'] = $request->user()->id;
 
         $medicao = Medicao::create($dados);
@@ -76,6 +69,29 @@ class MedicaoController extends Controller
         $this->medicaoDaEmpresa($request, $id)->delete();
 
         return response()->noContent();
+    }
+
+    /**
+     * Regras 3, 4 e 5 de docs/regras.md. A placa é aceita em minúsculas
+     * (o "i" no fim da expressão) e gravada em maiúsculas.
+     */
+    private function regrasDaMedicao(Request $request): array
+    {
+        return [
+            'obra_id' => ['required', $this->obraDaEmpresa($request)],
+            'placa' => ['required', 'string', 'regex:/^[A-Z]{3}[0-9][A-Z0-9][0-9]{2}$/i'],
+            'temperatura' => ['required', 'numeric', 'between:0,300', 'decimal:0,1'],
+            'medido_em' => ['required', 'date', 'before_or_equal:now'],
+            'observacao' => ['nullable', 'string', 'max:500'],
+        ];
+    }
+
+    /**
+     * Regra 1: aprovada entre 150 e 170 °C, incluindo os dois limites.
+     */
+    private function statusPela(float $temperatura): string
+    {
+        return ($temperatura >= 150 && $temperatura <= 170) ? 'aprovado' : 'reprovado';
     }
 
     /**
