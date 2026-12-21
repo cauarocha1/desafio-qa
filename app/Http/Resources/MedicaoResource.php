@@ -25,6 +25,7 @@ class MedicaoResource extends JsonResource
             'status' => $this->status,
             'observacao' => $this->observacao,
             'registrado_por' => $this->user?->name,
+            'medicao_original_id' => $this->medicao_original_id,
             'links' => [
                 'self' => url("/api/medicoes/{$this->id}"),
                 'obra' => url("/api/obras/{$this->obra_id}"),

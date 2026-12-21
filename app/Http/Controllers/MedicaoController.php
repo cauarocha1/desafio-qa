@@ -9,7 +9,9 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
+use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Rules\Exists;
 
 class MedicaoController extends Controller
@@ -33,7 +35,15 @@ class MedicaoController extends Controller
 
     public function store(Request $request): JsonResponse
     {
-        $dados = $request->validate($this->regrasDaMedicao($request));
+        // medicao_original_id só existe no registro: a ligação não muda pela edição.
+        $dados = $request->validate([
+            ...$this->regrasDaMedicao($request),
+            'medicao_original_id' => ['nullable', 'integer'],
+        ]);
+
+        if (! empty($dados['medicao_original_id'])) {
+            $this->conferirRemedicao($request, $dados);
+        }
 
         $dados['placa'] = strtoupper($dados['placa']);
         $dados['temperatura'] = (float) $dados['temperatura'];
@@ -97,6 +107,40 @@ class MedicaoController extends Controller
             'medido_em' => ['required', 'date', 'before_or_equal:now'],
             'observacao' => ['nullable', 'string', 'max:500'],
         ];
+    }
+
+    /**
+     * Pedido novo: a nova medição precisa ser da mesma carga da medição original.
+     * Original de outra empresa recebe a mesma resposta de original inexistente.
+     */
+    private function conferirRemedicao(Request $request, array $dados): void
+    {
+        $original = Medicao::whereHas('obra', fn ($obra) => $obra->where('empresa_id', $request->user()->empresa_id))
+            ->find($dados['medicao_original_id']);
+
+        $erros = [];
+
+        if (! $original) {
+            $erros['medicao_original_id'] = 'A medição original não existe.';
+        } elseif ($original->medicao_original_id !== null) {
+            $erros['medicao_original_id'] = 'Informe a primeira medição da carga, não uma remedição.';
+        } else {
+            if ((int) $dados['obra_id'] !== (int) $original->obra_id) {
+                $erros['obra_id'] = 'A nova medição precisa ser da mesma obra da medição original.';
+            }
+
+            if (strtoupper($dados['placa']) !== strtoupper($original->placa)) {
+                $erros['placa'] = 'A nova medição precisa ter a mesma placa da medição original.';
+            }
+
+            if (Carbon::parse($dados['medido_em'])->lte($original->medido_em)) {
+                $erros['medido_em'] = 'A nova medição precisa ser depois da medição original.';
+            }
+        }
+
+        if ($erros) {
+            throw ValidationException::withMessages($erros);
+        }
     }
 
     /**
