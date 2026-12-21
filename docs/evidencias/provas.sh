@@ -12,6 +12,7 @@
 #
 # Os números são das suspeitas que investiguei, não das issues: cada issue diz qual prova a reproduz.
 # A suspeita 8 não se confirmou e não virou issue; ficou aqui como registro.
+# A prova "remedicao" é do pedido novo e só funciona no código atual (depois do #30).
 # As provas mostram os defeitos no código original (main em e44d554). Depois das correções, a maioria
 # responde o esperado pela regra.
 

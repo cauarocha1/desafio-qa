@@ -19,7 +19,7 @@ cada correção, nos pull requests.
 | baixa | 4 | 1 |
 | **Total** | **23** | **17** |
 
-A suíte de testes foi de 8 para 83. Os 8 testes originais passavam todos, mas não pegavam nenhum desses defeitos.
+A suíte de testes foi de 8 para 85. Os 8 testes originais passavam todos, mas não pegavam nenhum desses defeitos.
 
 ## Como achei os defeitos
 
@@ -48,6 +48,7 @@ Corrigi primeiro o que permitia fraude ou vazamento de dados, depois o que dava 
 | #32 | sem issue (item 5 acima) | A edição quebrava a carga medida de novo; `medicao_original_id: 0` e `obra_id` em lista davam 500 |
 | #33 | #19 | Link errado no README; exemplo da remedição na documentação da API |
 | #35 | #34 | Reenviar no PUT o horário que a própria API devolve (sem os segundos) dava 422 |
+| #36 | sem issue (como no #32) | Um horário com fuso mudava o horário de uma carga medida de novo pela edição |
 
 Em todo PR de correção de código, o teste vem num commit antes da correção. Assim dá para ver o teste falhando sem a
 correção. A exceção é o `docker/iniciar.sh` (#33), que é script de ambiente: provei à mão, desfazendo uma migration e
@@ -105,7 +106,8 @@ Também deixei de fora:
 Limitações conhecidas do pedido novo, que não corrigi:
 
 - **Data com fuso horário.** Um `medido_em` com fuso (por exemplo, terminando em `Z`) é gravado sem conversão. Isso
-  pode deslocar o horário e, com ele, o prazo de 30 minutos. O certo é definir um fuso único para a API.
+  pode deslocar o horário e, com ele, o prazo de 30 minutos. Na edição de uma carga medida de novo isso já está
+  bloqueado (#36), mas o certo é definir um fuso único para a API.
 - **Duas remedições ao mesmo tempo.** Se duas chegarem juntas para a mesma carga, as duas podem passar pelas
   conferências. Resolver isso pede uma transação com trava no banco, o que é mudança grande para o fim do desafio.
 
@@ -169,7 +171,7 @@ projeto, não foram inventados.
 
 ```bash
 docker compose up -d --build                    # o --build é preciso se você já tinha a imagem antiga
-docker compose exec app php artisan test        # os 83 testes
+docker compose exec app php artisan test        # os 85 testes
 docker compose exec app composer recomecar      # volta os dados do seed
 bash docs/evidencias/provas.sh 1                # repete a prova de um defeito
 bash docs/evidencias/provas.sh remedicao        # mede de novo a carga 1 e mostra o resumo antes e depois
