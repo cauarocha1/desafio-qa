@@ -16,6 +16,9 @@ use Illuminate\Validation\Rules\Exists;
 
 class MedicaoController extends Controller
 {
+    /** Decisão do pedido novo: a remedição precisa ser feita até 30 minutos depois da primeira medição. */
+    private const PRAZO_REMEDICAO_MINUTOS = 30;
+
     public function index(Request $request): AnonymousResourceCollection
     {
         $obras = Obra::where('empresa_id', $request->user()->empresa_id)->pluck('id');
@@ -125,6 +128,14 @@ class MedicaoController extends Controller
         } elseif ($original->medicao_original_id !== null) {
             $erros['medicao_original_id'] = 'Informe a primeira medição da carga, não uma remedição.';
         } else {
+            // A última medição da carga: a remedição mais recente ou, se não houver, a própria original.
+            $ultima = $original->remedicoes()->orderByDesc('medido_em')->orderByDesc('id')->first() ?? $original;
+
+            // Resposta da Sisquali: só carga reprovada pode ser medida de novo.
+            if ($ultima->status !== 'reprovado') {
+                $erros['medicao_original_id'] = 'Só carga reprovada pode ser medida de novo.';
+            }
+
             if ((int) $dados['obra_id'] !== (int) $original->obra_id) {
                 $erros['obra_id'] = 'A nova medição precisa ser da mesma obra da medição original.';
             }
@@ -133,8 +144,13 @@ class MedicaoController extends Controller
                 $erros['placa'] = 'A nova medição precisa ter a mesma placa da medição original.';
             }
 
-            if (Carbon::parse($dados['medido_em'])->lte($original->medido_em)) {
-                $erros['medido_em'] = 'A nova medição precisa ser depois da medição original.';
+            $medidoEm = Carbon::parse($dados['medido_em']);
+            $prazo = $original->medido_em->copy()->addMinutes(self::PRAZO_REMEDICAO_MINUTOS);
+
+            if ($medidoEm->lte($ultima->medido_em)) {
+                $erros['medido_em'] = 'A nova medição precisa ser depois da última medição da carga.';
+            } elseif ($medidoEm->gt($prazo)) {
+                $erros['medido_em'] = 'A nova medição precisa ser feita até '.self::PRAZO_REMEDICAO_MINUTOS.' minutos depois da primeira.';
             }
         }
 
