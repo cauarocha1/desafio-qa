@@ -55,6 +55,10 @@ curl -X POST http://localhost:8000/api/medicoes \
 A resposta traz o `medicao_original_id`. No resumo da obra, a carga passa a contar uma vez só, pelo resultado da
 última medição.
 
+Depois que a carga tem remedição, a edição (`PUT`) não aceita mudar a obra, a placa nem o horário das medições dela:
+responde 422. A temperatura e a observação continuam editáveis. E apagar a primeira medição apaga as remedições da
+carga junto.
+
 ## Listar, ver, alterar e excluir
 
 ```sh
@@ -71,6 +75,10 @@ curl -X PUT http://localhost:8000/api/medicoes/1 \
 
 curl -X DELETE http://localhost:8000/api/medicoes/1 -H "Authorization: Bearer $TOKEN"
 ```
+
+Na edição, só os campos enviados mudam. `status`, `user_id` e `medicao_original_id` são ignorados se vierem: o status
+é sempre calculado pela temperatura, o autor é quem registrou e a ligação da carga só é feita no registro. Atenção: se
+você rodou o exemplo de remedição, o `DELETE` da medição 1 apaga a remedição dela também.
 
 ## Resumo da obra
 

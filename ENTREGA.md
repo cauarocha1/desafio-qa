@@ -7,19 +7,19 @@ cada correção, nos pull requests.
 
 | Parte | O que entreguei |
 |---|---|
-| 1. Achar | 22 issues (#2 a #22 e #29), uma por defeito, todas reproduzidas antes de abrir |
-| 2. Corrigir e evoluir | 4 PRs de correção (#23, #25, #26, #28), com teste, o pedido novo (#30) e a correção do que a revisão achou nele (#32) |
+| 1. Achar | 23 issues (#2 a #22, #29 e #34), uma por defeito (os do #32 são a exceção, explicada abaixo), todas reproduzidas antes de abrir |
+| 2. Corrigir e evoluir | 4 PRs de correção (#23, #25, #26, #28), com teste, o pedido novo (#30) e a correção do que a revisão achou nele (#32 e #35) |
 | 3. Padrão de qualidade | [`QUALIDADE.md`](QUALIDADE.md) (#27) e os testes rodando em todo PR pelo GitHub Actions (#24) |
 
 | Severidade | Encontradas | Fechadas |
 |---|---|---|
 | crítica | 6 | 6 |
 | alta | 4 | 4 |
-| média | 8 | 5 |
+| média | 9 | 6 |
 | baixa | 4 | 1 |
-| **Total** | **22** | **16** |
+| **Total** | **23** | **17** |
 
-A suíte de testes foi de 8 para 80. Os 8 testes originais passavam todos, mas não pegavam nenhum desses defeitos.
+A suíte de testes foi de 8 para 83. Os 8 testes originais passavam todos, mas não pegavam nenhum desses defeitos.
 
 ## Como achei os defeitos
 
@@ -29,6 +29,8 @@ A suíte de testes foi de 8 para 80. Os 8 testes originais passavam todos, mas n
    [`docs/evidencias/provas.sh`](docs/evidencias/provas.sh) e rodam com um comando
    (`bash docs/evidencias/provas.sh N`).
 4. Uma suspeita não se confirmou rodando (arredondamento da temperatura), então ela não virou issue.
+5. Os três defeitos corrigidos no #32 não têm issue. Eram defeitos da remedição que eu tinha acabado de entregar,
+   achados na revisão antes da entrega e corrigidos em seguida, com teste. O #32 descreve cada um.
 
 Cada issue tem a regra violada, o ambiente, os passos, o esperado, o obtido, a severidade com o porquê e a causa
 provável no código.
@@ -43,10 +45,13 @@ Corrigi primeiro o que permitia fraude ou vazamento de dados, depois o que dava 
 | #25 | #6, #9, #10, #11 | 150 e 170 °C reprovados; temperatura, data e placa inválidas aceitas no registro |
 | #26 | #7, #8, #12, #15 | O PUT aprovava carga reprovada e não validava nada |
 | #28 | #13, #14 | Média do resumo só com as aprovadas; obra sem medição dava 500 |
-| #32 | achados da revisão | A edição quebrava a carga medida de novo; `medicao_original_id: 0` e `obra_id` em lista davam 500 |
+| #32 | sem issue (item 5 acima) | A edição quebrava a carga medida de novo; `medicao_original_id: 0` e `obra_id` em lista davam 500 |
 | #33 | #19 | Link errado no README; exemplo da remedição na documentação da API |
+| #35 | #34 | Reenviar no PUT o horário que a própria API devolve (sem os segundos) dava 422 |
 
-Em todo PR, o teste vem num commit antes da correção. Assim dá para ver o teste falhando sem a correção. Algumas
+Em todo PR de correção de código, o teste vem num commit antes da correção. Assim dá para ver o teste falhando sem a
+correção. A exceção é o `docker/iniciar.sh` (#33), que é script de ambiente: provei à mão, desfazendo uma migration e
+subindo o container de novo. Algumas
 issues médias saíram junto com as críticas porque tinham a mesma causa no código.
 
 ## Pedido novo: medir de novo a mesma carga
@@ -96,7 +101,6 @@ Também deixei de fora:
 
 - **Recalcular as medições antigas do seed** (150,0 e 170,0 °C gravadas como reprovadas). Corrigir registros
   antigos é decisão de negócio, e deixei isso registrado no #25.
-- **Exigir o check verde para o merge** (proteção da branch). Está como a primeira recomendação no `QUALIDADE.md`.
 
 Limitações conhecidas do pedido novo, que não corrigi:
 
@@ -144,7 +148,7 @@ de negócio e fiz as perguntas para a Sisquali.
 - **Suspeita que não se confirmou.** Pela leitura do código, a IA disse que 169,96 °C seria arredondado para 170,0.
   Rodando, não aconteceu: o SQLite não arredonda. Não abri issue.
 - **Ordem do CI.** A IA deixou a verificação automática para o fim e foi direto para o primeiro PR de correção. Eu
-  perguntei do CI, e o certo era ter feito antes. Por isso o #23 foi o único PR mergeado sem o check rodando.
+  perguntei do CI, e o certo era ter feito antes. Por isso o #23 foi o único PR de correção mergeado sem o check rodando.
 - **Teste falhando pelo motivo errado.** No teste do resumo, a IA comparou `50.0` com `50` e o teste falhava antes
   de chegar na média, que era o defeito de verdade. Pegamos isso conferindo o motivo de cada falha, não só se falhou.
 - **Prova manual pulada.** No PR do pedido novo, a IA passou direto dos testes para o PR, sem a prova na API de
@@ -164,8 +168,8 @@ projeto, não foram inventados.
 ## Como rodar
 
 ```bash
-docker compose up -d
-docker compose exec app php artisan test        # os 80 testes
+docker compose up -d --build                    # o --build é preciso se você já tinha a imagem antiga
+docker compose exec app php artisan test        # os 83 testes
 docker compose exec app composer recomecar      # volta os dados do seed
 bash docs/evidencias/provas.sh 1                # repete a prova de um defeito
 bash docs/evidencias/provas.sh remedicao        # mede de novo a carga 1 e mostra o resumo antes e depois
