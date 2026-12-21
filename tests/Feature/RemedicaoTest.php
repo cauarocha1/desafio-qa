@@ -338,3 +338,47 @@ it('deixa mudar o horário de uma medição que não tem remedição', function 
         ->assertOk()
         ->assertJsonPath('data.medido_em', '2026-12-01 07:30');
 });
+
+// Os dois testes abaixo protegem contra trocas no código que a suíte não pegava:
+// contar o prazo a partir da última medição, e aceitar horário igual ao da última.
+it('conta o prazo de 30 minutos a partir da primeira medição, não da última', function () {
+    $this->actingAs($this->usuario)
+        ->postJson('/api/medicoes', remedicaoDe($this->original, ['temperatura' => 145, 'medido_em' => '2026-12-01 08:20']))
+        ->assertCreated();
+
+    // 08:35 está a 15 minutos da última (08:20), mas a 35 minutos da primeira (08:00).
+    $this->actingAs($this->usuario)
+        ->postJson('/api/medicoes', remedicaoDe($this->original, ['medido_em' => '2026-12-01 08:35']))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['medido_em' => '30 minutos']);
+});
+
+it('recusa nova medição no mesmo horário da última medição da carga', function () {
+    $this->actingAs($this->usuario)
+        ->postJson('/api/medicoes', remedicaoDe($this->original, ['medido_em' => '2026-12-01 08:00']))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['medido_em' => 'depois da última medição']);
+});
+
+// A API mostra o horário sem os segundos. Reenviar no PUT o horário que ela mesma devolveu
+// não pode dar 422 nem apagar os segundos gravados.
+it('aceita no PUT o horário que a API devolveu, sem os segundos', function () {
+    $this->original->update(['medido_em' => '2026-12-01 08:00:40']);
+    Medicao::factory()->create([
+        'obra_id' => $this->obra->id,
+        'user_id' => $this->usuario->id,
+        'placa' => 'ABC1D23',
+        'medido_em' => '2026-12-01 08:10',
+        'medicao_original_id' => $this->original->id,
+    ]);
+
+    $devolvido = $this->actingAs($this->usuario)
+        ->getJson("/api/medicoes/{$this->original->id}")
+        ->json('data.medido_em');
+
+    $this->actingAs($this->usuario)
+        ->putJson("/api/medicoes/{$this->original->id}", ['medido_em' => $devolvido, 'observacao' => 'Conferido'])
+        ->assertOk();
+
+    expect($this->original->fresh()->medido_em->format('H:i:s'))->toBe('08:00:40');
+});
