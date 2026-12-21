@@ -22,10 +22,12 @@ class ObraController extends Controller
     {
         $obra = Obra::where('empresa_id', $request->user()->empresa_id)->findOrFail($id);
 
-        $consulta = Medicao::where('obra_id', $obra->id);
+        $medicoes = Medicao::where('obra_id', $obra->id);
 
-        $total = $consulta->count();
-        $aprovadas = $consulta->where('status', 'aprovado')->count();
+        // Cada conta usa uma cópia da consulta. O where('status') não pode vazar
+        // para a média, que é de todas as medições (regra 7).
+        $total = (clone $medicoes)->count();
+        $aprovadas = (clone $medicoes)->where('status', 'aprovado')->count();
         $reprovadas = $total - $aprovadas;
 
         return response()->json([
@@ -33,8 +35,9 @@ class ObraController extends Controller
             'total' => $total,
             'aprovadas' => $aprovadas,
             'reprovadas' => $reprovadas,
-            'percentual_aprovado' => round($aprovadas / $total * 100, 1),
-            'temperatura_media' => round((float) $consulta->avg('temperatura'), 1),
+            // Obra sem medição mostra tudo zerado (regra 7), sem dividir por zero.
+            'percentual_aprovado' => $total > 0 ? round($aprovadas / $total * 100, 1) : 0,
+            'temperatura_media' => round((float) (clone $medicoes)->avg('temperatura'), 1),
         ]);
     }
 }
