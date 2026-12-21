@@ -139,7 +139,10 @@ class MedicaoController extends Controller
         $mudou = [
             'obra_id' => isset($dados['obra_id']) && (int) $dados['obra_id'] !== (int) $medicao->obra_id,
             'placa' => isset($dados['placa']) && strtoupper($dados['placa']) !== $medicao->placa,
-            'medido_em' => isset($dados['medido_em']) && ! Carbon::parse($dados['medido_em'])->equalTo($medicao->medido_em),
+            // Compara o texto que o banco gravaria, não o instante: "11:00Z" é o mesmo instante que 08:00 em
+            // São Paulo, mas seria gravado como 11:00 e passaria a primeira medição para depois da remedição.
+            'medido_em' => isset($dados['medido_em'])
+                && Carbon::parse($dados['medido_em'])->format('Y-m-d H:i') !== $medicao->medido_em->format('Y-m-d H:i'),
         ];
 
         $nomes = ['obra_id' => 'A obra', 'placa' => 'A placa', 'medido_em' => 'O horário'];
