@@ -114,3 +114,11 @@ it('grava em maiúsculas a placa enviada em minúsculas', function () {
         ->assertCreated()
         ->assertJsonPath('data.placa', 'ABC1D23');
 });
+
+// Regra 8: obra_id em lista passava pela regra de existência e quebrava na gravação (500).
+it('recusa obra_id enviado como lista sem responder 500', function () {
+    $this->actingAs($this->usuario)
+        ->postJson('/api/medicoes', medicaoValida($this->obra->id, ['obra_id' => [$this->obra->id]]))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('obra_id');
+});
