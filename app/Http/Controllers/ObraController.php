@@ -22,12 +22,15 @@ class ObraController extends Controller
     {
         $obra = Obra::where('empresa_id', $request->user()->empresa_id)->findOrFail($id);
 
-        $medicoes = Medicao::where('obra_id', $obra->id);
+        // Pedido novo: cada carga conta uma vez só, pelo resultado da última medição.
+        // As medições anteriores da mesma carga ficam como histórico e saem do resumo.
+        $cargas = Medicao::where('obra_id', $obra->id)
+            ->get()
+            ->groupBy(fn (Medicao $medicao) => $medicao->medicao_original_id ?? $medicao->id)
+            ->map(fn ($medicoes) => $medicoes->sortBy([['medido_em', 'asc'], ['id', 'asc']])->last());
 
-        // Cada conta usa uma cópia da consulta. O where('status') não pode vazar
-        // para a média, que é de todas as medições (regra 7).
-        $total = (clone $medicoes)->count();
-        $aprovadas = (clone $medicoes)->where('status', 'aprovado')->count();
+        $total = $cargas->count();
+        $aprovadas = $cargas->where('status', 'aprovado')->count();
         $reprovadas = $total - $aprovadas;
 
         return response()->json([
@@ -37,7 +40,7 @@ class ObraController extends Controller
             'reprovadas' => $reprovadas,
             // Obra sem medição mostra tudo zerado (regra 7), sem dividir por zero.
             'percentual_aprovado' => $total > 0 ? round($aprovadas / $total * 100, 1) : 0,
-            'temperatura_media' => round((float) (clone $medicoes)->avg('temperatura'), 1),
+            'temperatura_media' => round((float) $cargas->avg('temperatura'), 1),
         ]);
     }
 }
