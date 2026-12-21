@@ -76,6 +76,13 @@ class MedicaoController extends Controller
         // pelo cliente são descartados aqui.
         $dados = $request->validate($regras);
 
+        // A API mostra o horário sem os segundos. Reenviar o horário que ela devolveu não é uma mudança:
+        // o campo é descartado e os segundos gravados ficam como estão.
+        if (isset($dados['medido_em'])
+            && Carbon::parse($dados['medido_em'])->format('Y-m-d H:i') === $medicao->medido_em->format('Y-m-d H:i')) {
+            unset($dados['medido_em']);
+        }
+
         $this->conferirEdicaoDaCarga($medicao, $dados);
 
         if (isset($dados['placa'])) {
