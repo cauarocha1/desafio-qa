@@ -1,5 +1,8 @@
 # Desafio prático de QA: Pista
 
+> **Entrega do Cauã:** o que fiz, o que ficou de fora e onde usei IA estão em [`ENTREGA.md`](ENTREGA.md).
+> O guia de qualidade para o time está em [`QUALIDADE.md`](QUALIDADE.md).
+
 Este é o desafio prático da vaga de QA Engineer Júnior da Sisquali.
 
 **Pista** é um sistema de exemplo, pequeno, feito só para este desafio. Ele registra a temperatura da massa
