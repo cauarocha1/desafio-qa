@@ -131,3 +131,119 @@ it('apaga as remedições junto com a medição original', function () {
 
     $this->assertModelMissing($remedicao);
 });
+
+// Respostas da Sisquali (21/12): só carga reprovada pode ser medida de novo; no resumo vale
+// a última medição e a carga conta uma vez só. Prazo e quantidade ficaram por nossa conta.
+
+it('recusa medir de novo uma carga aprovada', function () {
+    $aprovada = Medicao::factory()->create([
+        'obra_id' => $this->obra->id,
+        'user_id' => $this->usuario->id,
+        'placa' => 'XYZ9A87',
+        'temperatura' => 160.0,
+        'status' => 'aprovado',
+        'medido_em' => '2026-12-01 08:00',
+    ]);
+
+    $this->actingAs($this->usuario)
+        ->postJson('/api/medicoes', remedicaoDe($aprovada))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('medicao_original_id');
+});
+
+// Decisão: pode medir de novo quantas vezes precisar, enquanto a carga continuar reprovada.
+it('permite medir de novo mais de uma vez enquanto a carga continua reprovada', function () {
+    $this->actingAs($this->usuario)
+        ->postJson('/api/medicoes', remedicaoDe($this->original, ['temperatura' => 145, 'medido_em' => '2026-12-01 08:10']))
+        ->assertCreated()
+        ->assertJsonPath('data.status', 'reprovado');
+
+    $this->actingAs($this->usuario)
+        ->postJson('/api/medicoes', remedicaoDe($this->original, ['temperatura' => 158, 'medido_em' => '2026-12-01 08:20']))
+        ->assertCreated()
+        ->assertJsonPath('data.status', 'aprovado');
+});
+
+it('recusa medir de novo depois que a carga foi aprovada na nova medição', function () {
+    $this->actingAs($this->usuario)
+        ->postJson('/api/medicoes', remedicaoDe($this->original, ['temperatura' => 158, 'medido_em' => '2026-12-01 08:10']))
+        ->assertCreated();
+
+    $this->actingAs($this->usuario)
+        ->postJson('/api/medicoes', remedicaoDe($this->original, ['temperatura' => 160, 'medido_em' => '2026-12-01 08:20']))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('medicao_original_id');
+});
+
+it('recusa nova medição anterior à última medição da carga', function () {
+    $this->actingAs($this->usuario)
+        ->postJson('/api/medicoes', remedicaoDe($this->original, ['temperatura' => 145, 'medido_em' => '2026-12-01 08:20']))
+        ->assertCreated();
+
+    $this->actingAs($this->usuario)
+        ->postJson('/api/medicoes', remedicaoDe($this->original, ['temperatura' => 158, 'medido_em' => '2026-12-01 08:15']))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('medido_em');
+});
+
+// Decisão: a nova medição precisa ser feita até 30 minutos depois da primeira.
+it('respeita o prazo de 30 minutos depois da primeira medição', function (string $medidoEm, int $codigo) {
+    $this->actingAs($this->usuario)
+        ->postJson('/api/medicoes', remedicaoDe($this->original, ['medido_em' => $medidoEm]))
+        ->assertStatus($codigo);
+})->with([
+    'no limite (30 minutos)' => ['2026-12-01 08:30', 201],
+    'passou do prazo (31 minutos)' => ['2026-12-01 08:31', 422],
+]);
+
+it('conta a carga medida de novo uma vez só, pelo resultado da última medição', function () {
+    Medicao::factory()->create([
+        'obra_id' => $this->obra->id,
+        'user_id' => $this->usuario->id,
+        'placa' => 'ABC1D23',
+        'temperatura' => 158.0,
+        'status' => 'aprovado',
+        'medido_em' => '2026-12-01 08:10',
+        'medicao_original_id' => $this->original->id,
+    ]);
+
+    // Outra carga, sem remedição.
+    Medicao::factory()->create([
+        'obra_id' => $this->obra->id,
+        'user_id' => $this->usuario->id,
+        'placa' => 'XYZ9A87',
+        'temperatura' => 160.0,
+        'status' => 'aprovado',
+    ]);
+
+    // Duas cargas, as duas aprovadas pela última medição. Média: (158 + 160) / 2 = 159.
+    $this->actingAs($this->usuario)
+        ->getJson("/api/obras/{$this->obra->id}/resumo")
+        ->assertOk()
+        ->assertJsonPath('total', 2)
+        ->assertJsonPath('aprovadas', 2)
+        ->assertJsonPath('reprovadas', 0)
+        ->assertJsonPath('percentual_aprovado', 100)
+        ->assertJsonPath('temperatura_media', 159);
+});
+
+it('usa a última de várias medições da mesma carga no resumo', function () {
+    foreach ([[145.0, 'reprovado', '08:10'], [155.0, 'aprovado', '08:20']] as [$temperatura, $status, $hora]) {
+        Medicao::factory()->create([
+            'obra_id' => $this->obra->id,
+            'user_id' => $this->usuario->id,
+            'placa' => 'ABC1D23',
+            'temperatura' => $temperatura,
+            'status' => $status,
+            'medido_em' => "2026-12-01 {$hora}",
+            'medicao_original_id' => $this->original->id,
+        ]);
+    }
+
+    $this->actingAs($this->usuario)
+        ->getJson("/api/obras/{$this->obra->id}/resumo")
+        ->assertOk()
+        ->assertJsonPath('total', 1)
+        ->assertJsonPath('aprovadas', 1)
+        ->assertJsonPath('temperatura_media', 155);
+});
