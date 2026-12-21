@@ -382,3 +382,42 @@ it('aceita no PUT o horário que a API devolveu, sem os segundos', function () {
 
     expect($this->original->fresh()->medido_em->format('H:i:s'))->toBe('08:00:40');
 });
+
+// Protege a busca pela última medição: com duas remedições, a última (aprovada) é a que vale.
+it('recusa medir de novo quando a última de várias remedições já foi aprovada', function () {
+    foreach ([[145.0, 'reprovado', '08:10'], [158.0, 'aprovado', '08:20']] as [$temperatura, $status, $hora]) {
+        Medicao::factory()->create([
+            'obra_id' => $this->obra->id,
+            'user_id' => $this->usuario->id,
+            'placa' => 'ABC1D23',
+            'temperatura' => $temperatura,
+            'status' => $status,
+            'medido_em' => "2026-12-01 {$hora}",
+            'medicao_original_id' => $this->original->id,
+        ]);
+    }
+
+    $this->actingAs($this->usuario)
+        ->postJson('/api/medicoes', remedicaoDe($this->original, ['medido_em' => '2026-12-01 08:25']))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['medicao_original_id' => 'Só carga reprovada']);
+});
+
+// 11:00 em UTC é o mesmo instante que 08:00 em São Paulo, mas o banco gravaria "11:00",
+// e a primeira medição passaria para depois da remedição.
+it('não deixa um horário com fuso mudar o horário de uma carga medida de novo', function () {
+    Medicao::factory()->create([
+        'obra_id' => $this->obra->id,
+        'user_id' => $this->usuario->id,
+        'placa' => 'ABC1D23',
+        'medido_em' => '2026-12-01 08:10',
+        'medicao_original_id' => $this->original->id,
+    ]);
+
+    $this->actingAs($this->usuario)
+        ->putJson("/api/medicoes/{$this->original->id}", ['medido_em' => '2026-12-01T11:00:00Z'])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('medido_em');
+
+    expect($this->original->fresh()->medido_em->format('Y-m-d H:i'))->toBe('2026-12-01 08:00');
+});
