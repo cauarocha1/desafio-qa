@@ -6,7 +6,7 @@ aqui serve para pegar essa diferença antes do merge, e não depois, na obra.
 
 ## 1. O que precisa passar antes de todo merge
 
-- **O check "Testes" precisa estar verde.** O GitHub Actions (`.github/workflows/testes.yml`) roda
+- **O check `testes` precisa estar verde.** O GitHub Actions (`.github/workflows/testes.yml`) roda
   `php artisan test` em todo PR e em todo push na `main`. Se ficou vermelho, não entra.
 - **Toda correção vem com um teste que prova o defeito.** O teste vem primeiro e precisa falhar sem a correção.
   Faço sempre dois commits, um com o teste e outro com a correção, para quem revisa conseguir ver a falha
@@ -56,18 +56,18 @@ pegos só pela primeira linha dessa tabela.
 
 ## 4. O que automatizar primeiro e o que deixar para depois
 
-**Já está rodando:** os testes em todo PR.
+**Já está rodando:** os testes em todo PR, e a proteção da branch `main`, que só deixa mergear com o check
+`testes` verde. Ela não vale para quem administra o repositório: quem é admin consegue passar por cima, então use
+isso só em emergência.
 
 **Primeiro**, porque pega o tipo de defeito que já aconteceu aqui:
 
-1. **Exigir o check verde para mergear** (proteção da branch `main`). Leva cinco minutos e impede o merge com
-   teste quebrado.
-2. **Teste de isolamento em toda rota com id:** a mesma chamada feita por outra empresa precisa dar 404. Sem isso,
+1. **Teste de isolamento em toda rota com id:** a mesma chamada feita por outra empresa precisa dar 404. Sem isso,
    qualquer rota nova pode repetir os defeitos #2 a #5.
-3. **Teste "nunca 500":** uma lista de entradas inválidas para cada endpoint (texto, vazio, id não numérico, id
+2. **Teste "nunca 500":** uma lista de entradas inválidas para cada endpoint (texto, vazio, id não numérico, id
    que não existe), esperando 4xx. Teria pegado os defeitos #14 a #17.
-4. **Teste de links:** passar pelos `links` de cada resposta e chamar cada endereço. Teria pegado o #18.
-5. **Análise estática no mesmo workflow:** Pint para o estilo do código e Larastan para os tipos.
+3. **Teste de links:** passar pelos `links` de cada resposta e chamar cada endereço. Teria pegado o #18.
+4. **Análise estática no mesmo workflow:** Pint para o estilo do código e Larastan para os tipos.
 
 **Depois**, porque hoje custa muito para o que entrega:
 
