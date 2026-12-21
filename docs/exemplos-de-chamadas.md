@@ -37,7 +37,23 @@ curl -X POST http://localhost:8000/api/medicoes \
   -d '{"obra_id": 1, "placa": "ABC1D23", "temperatura": 160.5, "medido_em": "2026-12-10 08:00"}'
 ```
 
-Campos: `obra_id`, `placa`, `temperatura`, `medido_em` e, se quiser, `observacao`.
+Campos: `obra_id`, `placa`, `temperatura`, `medido_em` e, se quiser, `observacao` e `medicao_original_id`.
+
+## Medir de novo uma carga reprovada
+
+Informe em `medicao_original_id` o id da primeira medição da carga (regra 9 de `docs/regras.md`). A nova medição
+precisa ser da mesma obra, ter a mesma placa, ser depois da última medição da carga e até 30 minutos depois da
+primeira. No seed, a medição 1 está reprovada, com 149,9 °C, às 08:10 de 01/12:
+
+```sh
+curl -X POST http://localhost:8000/api/medicoes \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $TOKEN" \
+  -d '{"obra_id": 1, "placa": "RTA1A10", "temperatura": 158, "medido_em": "2026-12-01 08:25", "medicao_original_id": 1}'
+```
+
+A resposta traz o `medicao_original_id`. No resumo da obra, a carga passa a contar uma vez só, pelo resultado da
+última medição.
 
 ## Listar, ver, alterar e excluir
 

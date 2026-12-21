@@ -9,6 +9,11 @@
 #   - Obra 1 "Recapeamento" e obra 2 "Duplicação" são da Construtora Alfa (ana, bruno).
 #   - Obra 3 "Restauração" é da Construtora Beta (carla).
 #   - Medições 1 a 10 são da Alfa; medições 11 a 14 são da Beta.
+#
+# Os números são das suspeitas que investiguei, não das issues: cada issue diz qual prova a reproduz.
+# A suspeita 8 não se confirmou e não virou issue; ficou aqui como registro.
+# As provas mostram os defeitos no código original (main em e44d554). Depois das correções, a maioria
+# responde o esperado pela regra.
 
 API="http://localhost:8000/api"
 
@@ -97,6 +102,7 @@ prova_7() {
 
 # Suspeita 8 (regras 1 e 3): com duas casas, o status é calculado com o valor cheio,
 # mas o banco pode gravar arredondado. Cria 169,96 e depois lê o que ficou gravado.
+# Resultado: NÃO se confirmou. O SQLite gravou 169.96, sem arredondar. Não virou issue.
 prova_8() {
     local ana id; ana=$(token ana@alfa.test)
     chamar "$ana" POST /medicoes '{"obra_id":1,"placa":"ARR1A96","temperatura":169.96,"medido_em":"2026-12-10 09:00"}'
@@ -184,6 +190,16 @@ prova_seg() {
     done
 }
 
+# Pedido novo (regra 9): mede de novo a carga da medição 1 (reprovada, 149,9 °C às 08:10).
+# Esperado: a nova medição sai aprovada e ligada à 1; o resumo continua com 10 cargas,
+# com uma reprovada a menos e uma aprovada a mais.
+prova_remedicao() {
+    local ana; ana=$(token ana@alfa.test)
+    chamar "$ana" GET /obras/1/resumo
+    chamar "$ana" POST /medicoes '{"obra_id":1,"placa":"RTA1A10","temperatura":158,"medido_em":"2026-12-01 08:25","medicao_original_id":1}'
+    chamar "$ana" GET /obras/1/resumo
+}
+
 case "$1" in
     1) prova_1 ;;
     2) prova_2 ;;
@@ -203,5 +219,6 @@ case "$1" in
     18) prova_18 ;;
     controle) prova_controle ;;
     seg) prova_seg ;;
+    remedicao) prova_remedicao ;;
     *) echo "Uso: bash docs/evidencias/provas.sh <número da prova>"; exit 1 ;;
 esac

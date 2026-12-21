@@ -83,7 +83,7 @@ Pessoas já cadastradas, todas com a senha `senha123`:
 | `bruno@alfa.test` | Construtora Alfa |
 | `carla@beta.test` | Construtora Beta |
 
-Os endereços da API e exemplos de chamadas estão em [docs/exemplos.md](docs/exemplos.md).
+Os endereços da API e exemplos de chamadas estão em [docs/exemplos-de-chamadas.md](docs/exemplos-de-chamadas.md).
 
 ## Como entregar
 

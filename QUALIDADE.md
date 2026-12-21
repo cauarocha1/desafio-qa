@@ -22,7 +22,7 @@ aqui serve para pegar essa diferença antes do merge, e não depois, na obra.
 | Se a mudança mexe em... | Precisa de | O que testar, no mínimo |
 |---|---|---|
 | Rota que lê, altera ou apaga dado pelo id, ou que recebe `obra_id` / `user_id` | Segurança | Alguém de **outra empresa** faz o mesmo pedido e recebe 404, sem nada mudar no banco. `user_id` e empresa enviados pelo cliente são ignorados. |
-| Login, token, middleware, `config/auth.php`, `config/sanctum.php`, `.env.example` | Segurança | Sem token dá 401. O login tem limite de tentativas. Em produção, `APP_DEBUG=false` (com o debug ligado, qualquer erro mostra o stack trace inteiro). |
+| Login, token, middleware, `config/auth.php`, `config/sanctum.php`, `.env.example` | Segurança | Sem token dá 401. O login tem limite de tentativas (hoje não tem, ver #20). Em produção, `APP_DEBUG=false` (com o debug ligado, qualquer erro mostra o stack trace inteiro). |
 | Validação, cálculo do status, resumo, qualquer regra do `docs/regras.md` | API | Valores no limite (149,9 / 150 / 170 / 170,1) e valores inválidos (texto, vazio, negativo, data no futuro, id que não existe). Inválido dá 422, nunca 500. O status nunca vem do cliente. |
 | Formato da resposta (`app/Http/Resources`) ou `routes/api.php` | API e links | Todo endereço que aparece em `links` responde 200 com o mesmo token. Se uma rota sai ou muda de nome, a resposta para de anunciar ela. |
 | `README.md` ou `docs/` | Links | Todo link aponta para um arquivo que existe. |

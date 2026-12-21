@@ -8,7 +8,7 @@ cada correção, nos pull requests.
 | Parte | O que entreguei |
 |---|---|
 | 1. Achar | 22 issues (#2 a #22 e #29), uma por defeito, todas reproduzidas antes de abrir |
-| 2. Corrigir e evoluir | 4 PRs de correção (#23, #25, #26, #28), com teste, e o pedido novo (#30) |
+| 2. Corrigir e evoluir | 4 PRs de correção (#23, #25, #26, #28), com teste, o pedido novo (#30) e a correção do que a revisão achou nele (#32) |
 | 3. Padrão de qualidade | [`QUALIDADE.md`](QUALIDADE.md) (#27) e os testes rodando em todo PR pelo GitHub Actions (#24) |
 
 | Severidade | Encontradas | Fechadas |
@@ -16,10 +16,10 @@ cada correção, nos pull requests.
 | crítica | 6 | 6 |
 | alta | 4 | 4 |
 | média | 8 | 5 |
-| baixa | 4 | 0 |
-| **Total** | **22** | **15** |
+| baixa | 4 | 1 |
+| **Total** | **22** | **16** |
 
-A suíte de testes foi de 8 para 69. Os 8 testes originais passavam todos, mas não pegavam nenhum desses defeitos.
+A suíte de testes foi de 8 para 80. Os 8 testes originais passavam todos, mas não pegavam nenhum desses defeitos.
 
 ## Como achei os defeitos
 
@@ -43,6 +43,8 @@ Corrigi primeiro o que permitia fraude ou vazamento de dados, depois o que dava 
 | #25 | #6, #9, #10, #11 | 150 e 170 °C reprovados; temperatura, data e placa inválidas aceitas no registro |
 | #26 | #7, #8, #12, #15 | O PUT aprovava carga reprovada e não validava nada |
 | #28 | #13, #14 | Média do resumo só com as aprovadas; obra sem medição dava 500 |
+| #32 | achados da revisão | A edição quebrava a carga medida de novo; `medicao_original_id: 0` e `obra_id` em lista davam 500 |
+| #33 | #19 | Link errado no README; exemplo da remedição na documentação da API |
 
 Em todo PR, o teste vem num commit antes da correção. Assim dá para ver o teste falhando sem a correção. Algumas
 issues médias saíram junto com as críticas porque tinham a mesma causa no código.
@@ -67,7 +69,9 @@ O que eu decidi:
 - **Mesma obra, mesma placa e depois da última medição da carga.** São conferências simples de que é a mesma carga.
 - **Apagar a primeira medição apaga as remedições.** Se a remedição ficasse solta, o resumo voltaria a contar duas
   cargas, que é justamente o problema do pedido.
-- **A ligação não muda pela edição.** Ela só é feita no registro.
+- **A ligação não muda pela edição.** Ela só é feita no registro. E depois que a carga tem remedição, a obra, a
+  placa e o horário das medições dela também não mudam (#32). Senão a carga contaria em duas obras, ou o resumo
+  pegaria a medição errada como a última. Temperatura e observação continuam editáveis.
 - **A média do resumo também usa só a última medição de cada carga.** Se a primeira é histórico, ela sai do resumo
   inteiro.
 
@@ -86,7 +90,6 @@ Parei as correções depois de fechar todas as críticas e altas, para sobrar te
 | #29 Erro mostra o stack trace | média | É configuração do ambiente de produção (`APP_DEBUG=false`), não código. Está no `QUALIDADE.md` |
 | #17 Id não numérico dá 500 | baixa | Não afeta dados |
 | #18 Link "obra" quebrado | baixa | Precisa decidir entre remover o link ou criar a rota |
-| #19 README com link errado | baixa | Documentação |
 | #22 Mensagens em inglês | baixa | Não afeta dados |
 
 Também deixei de fora:
@@ -94,6 +97,13 @@ Também deixei de fora:
 - **Recalcular as medições antigas do seed** (150,0 e 170,0 °C gravadas como reprovadas). Corrigir registros
   antigos é decisão de negócio, e deixei isso registrado no #25.
 - **Exigir o check verde para o merge** (proteção da branch). Está como a primeira recomendação no `QUALIDADE.md`.
+
+Limitações conhecidas do pedido novo, que não corrigi:
+
+- **Data com fuso horário.** Um `medido_em` com fuso (por exemplo, terminando em `Z`) é gravado sem conversão. Isso
+  pode deslocar o horário e, com ele, o prazo de 30 minutos. O certo é definir um fuso único para a API.
+- **Duas remedições ao mesmo tempo.** Se duas chegarem juntas para a mesma carga, as duas podem passar pelas
+  conferências. Resolver isso pede uma transação com trava no banco, o que é mudança grande para o fim do desafio.
 
 ## O que eu mudaria na estrutura
 
@@ -119,6 +129,10 @@ minhas. A IA ajudou a:
 - escrever o script de provas, os rascunhos das issues, os testes, as correções e os textos dos PRs;
 - organizar o `QUALIDADE.md` e este documento.
 
+No fim, pedi uma revisão independente numa sessão separada, com três agentes em paralelo (código contra as regras,
+pedido novo e entregáveis contra o enunciado). Ela achou o defeito da edição na carga medida de novo, que virou o
+#32. Conferi cada achado no código e com teste antes de corrigir.
+
 Eu rodei todas as provas e todos os testes no meu terminal, revisei os diffs antes de cada commit, tomei as decisões
 de negócio e fiz as perguntas para a Sisquali.
 
@@ -133,6 +147,15 @@ de negócio e fiz as perguntas para a Sisquali.
   perguntei do CI, e o certo era ter feito antes. Por isso o #23 foi o único PR mergeado sem o check rodando.
 - **Teste falhando pelo motivo errado.** No teste do resumo, a IA comparou `50.0` com `50` e o teste falhava antes
   de chegar na média, que era o defeito de verdade. Pegamos isso conferindo o motivo de cada falha, não só se falhou.
+- **Prova manual pulada.** No PR do pedido novo, a IA passou direto dos testes para o PR, sem a prova na API de
+  verdade. Quando rodei o exemplo depois, ele respondeu 500: o meu banco local não tinha a coluna nova, porque o
+  `docker/iniciar.sh` só rodava as migrations na primeira subida. Os testes não pegam isso, porque criam o banco do
+  zero. Corrigi o `iniciar.sh` para aplicar as migrations novas a cada subida. Na prova dessa correção, a IA errou
+  de novo: disse que bastava reiniciar o container, porque a pasta é montada. Não bastava, porque o `Dockerfile`
+  copia o script para dentro da imagem. Só funcionou depois do `docker compose up -d --build`.
+- **Achado da revisão descrito errado.** A revisão disse que `medicao_original_id: 0` virava uma medição comum.
+  Escrevendo o teste, vimos que na verdade dava 500, porque o banco recusava o id 0. O defeito existia, mas era
+  outro.
 - **Ambiente.** A IA assumiu que eu tinha Ubuntu no WSL. Não tinha. Passei a rodar as provas pelo Git Bash.
 
 Também conferi de onde vinham os dados usados nas provas (empresas, pessoas e ids). Eles vêm do seed oficial do
@@ -142,7 +165,8 @@ projeto, não foram inventados.
 
 ```bash
 docker compose up -d
-docker compose exec app php artisan test        # os 69 testes
+docker compose exec app php artisan test        # os 80 testes
 docker compose exec app composer recomecar      # volta os dados do seed
 bash docs/evidencias/provas.sh 1                # repete a prova de um defeito
+bash docs/evidencias/provas.sh remedicao        # mede de novo a carga 1 e mostra o resumo antes e depois
 ```
