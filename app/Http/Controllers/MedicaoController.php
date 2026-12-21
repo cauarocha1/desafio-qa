@@ -44,7 +44,8 @@ class MedicaoController extends Controller
             'medicao_original_id' => ['nullable', 'integer'],
         ]);
 
-        if (! empty($dados['medicao_original_id'])) {
+        // isset, e não empty: o id 0 também precisa ser conferido (antes passava direto e dava 500 no banco).
+        if (isset($dados['medicao_original_id'])) {
             $this->conferirRemedicao($request, $dados);
         }
 
@@ -75,6 +76,8 @@ class MedicaoController extends Controller
         // pelo cliente são descartados aqui.
         $dados = $request->validate($regras);
 
+        $this->conferirEdicaoDaCarga($medicao, $dados);
+
         if (isset($dados['placa'])) {
             $dados['placa'] = strtoupper($dados['placa']);
         }
@@ -104,12 +107,44 @@ class MedicaoController extends Controller
     private function regrasDaMedicao(Request $request): array
     {
         return [
-            'obra_id' => ['required', $this->obraDaEmpresa($request)],
+            // integer: uma lista de ids passava pela regra de existência e quebrava na gravação (500).
+            'obra_id' => ['required', 'integer', $this->obraDaEmpresa($request)],
             'placa' => ['required', 'string', 'regex:/^[A-Z]{3}[0-9][A-Z0-9][0-9]{2}$/i'],
             'temperatura' => ['required', 'numeric', 'between:0,300', 'decimal:0,1'],
             'medido_em' => ['required', 'date', 'before_or_equal:now'],
             'observacao' => ['nullable', 'string', 'max:500'],
         ];
+    }
+
+    /**
+     * Pedido novo: obra, placa e horário definem a carga. Depois que a carga tem remedição, eles não
+     * mudam pela edição, senão a carga contaria em duas obras ou o resumo pegaria a medição errada
+     * como a última. Reenviar o mesmo valor é aceito.
+     */
+    private function conferirEdicaoDaCarga(Medicao $medicao, array $dados): void
+    {
+        $fazParteDeCarga = $medicao->medicao_original_id !== null || $medicao->remedicoes()->exists();
+
+        if (! $fazParteDeCarga) {
+            return;
+        }
+
+        $mudou = [
+            'obra_id' => isset($dados['obra_id']) && (int) $dados['obra_id'] !== (int) $medicao->obra_id,
+            'placa' => isset($dados['placa']) && strtoupper($dados['placa']) !== $medicao->placa,
+            'medido_em' => isset($dados['medido_em']) && ! Carbon::parse($dados['medido_em'])->equalTo($medicao->medido_em),
+        ];
+
+        $nomes = ['obra_id' => 'A obra', 'placa' => 'A placa', 'medido_em' => 'O horário'];
+        $erros = [];
+
+        foreach (array_keys(array_filter($mudou)) as $campo) {
+            $erros[$campo] = "{$nomes[$campo]} não pode mudar: esta medição faz parte de uma carga medida de novo.";
+        }
+
+        if ($erros !== []) {
+            throw ValidationException::withMessages($erros);
+        }
     }
 
     /**

@@ -51,12 +51,17 @@ it('registra medição comum sem medição original', function () {
 it('recusa medição original de outra empresa', function () {
     $outraPessoa = User::factory()->create();
     $obraAlheia = Obra::factory()->create(['empresa_id' => $outraPessoa->empresa_id]);
-    $medicaoAlheia = Medicao::factory()->create(['obra_id' => $obraAlheia->id, 'user_id' => $outraPessoa->id]);
+    // Reprovada, para o erro não vir da regra "só carga reprovada" e esconder a falta do filtro por empresa.
+    $medicaoAlheia = Medicao::factory()->create([
+        'obra_id' => $obraAlheia->id,
+        'user_id' => $outraPessoa->id,
+        'status' => 'reprovado',
+    ]);
 
     $this->actingAs($this->usuario)
         ->postJson('/api/medicoes', remedicaoDe($this->original, ['medicao_original_id' => $medicaoAlheia->id]))
         ->assertUnprocessable()
-        ->assertJsonValidationErrors('medicao_original_id');
+        ->assertJsonValidationErrors(['medicao_original_id' => 'A medição original não existe.']);
 });
 
 it('recusa medição original que não existe', function () {
@@ -95,6 +100,7 @@ it('recusa ligar a uma medição que já é remedição', function () {
         'obra_id' => $this->obra->id,
         'user_id' => $this->usuario->id,
         'placa' => 'ABC1D23',
+        'status' => 'reprovado', // pelo mesmo motivo do teste de outra empresa
         'medido_em' => '2026-12-01 08:05',
         'medicao_original_id' => $this->original->id,
     ]);
@@ -102,7 +108,16 @@ it('recusa ligar a uma medição que já é remedição', function () {
     $this->actingAs($this->usuario)
         ->postJson('/api/medicoes', remedicaoDe($remedicao))
         ->assertUnprocessable()
+        ->assertJsonValidationErrors(['medicao_original_id' => 'Informe a primeira medição da carga']);
+});
+
+it('recusa medicao_original_id igual a zero em vez de registrar medição comum', function () {
+    $this->actingAs($this->usuario)
+        ->postJson('/api/medicoes', remedicaoDe($this->original, ['medicao_original_id' => 0]))
+        ->assertUnprocessable()
         ->assertJsonValidationErrors('medicao_original_id');
+
+    expect(Medicao::count())->toBe(1);
 });
 
 it('não deixa trocar a medição original pela edição', function () {
@@ -246,4 +261,80 @@ it('usa a última de várias medições da mesma carga no resumo', function () {
         ->assertJsonPath('total', 1)
         ->assertJsonPath('aprovadas', 1)
         ->assertJsonPath('temperatura_media', 155);
+});
+
+// Decisão: obra, placa e horário definem a carga. Depois que a carga tem remedição, eles não mudam
+// pela edição, nem na primeira medição nem nas remedições. Temperatura e observação continuam editáveis.
+it('não deixa a edição mudar a obra, a placa ou o horário de uma carga medida de novo', function (string $qual, string $campo, string $valor) {
+    $remedicao = Medicao::factory()->create([
+        'obra_id' => $this->obra->id,
+        'user_id' => $this->usuario->id,
+        'placa' => 'ABC1D23',
+        'temperatura' => 158.0,
+        'status' => 'aprovado',
+        'medido_em' => '2026-12-01 08:10',
+        'medicao_original_id' => $this->original->id,
+    ]);
+    $outraObra = Obra::factory()->create(['empresa_id' => $this->usuario->empresa_id]);
+
+    $medicao = $qual === 'original' ? $this->original : $remedicao;
+    $novoValor = $valor === 'outra obra' ? $outraObra->id : $valor;
+
+    $this->actingAs($this->usuario)
+        ->putJson("/api/medicoes/{$medicao->id}", [$campo => $novoValor])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors($campo);
+
+    expect($medicao->fresh()->only(['obra_id', 'placa', 'medido_em']))
+        ->toEqual($medicao->only(['obra_id', 'placa', 'medido_em']));
+})->with([
+    'original muda de obra (contaria em duas obras)' => ['original', 'obra_id', 'outra obra'],
+    'original vai para depois da remedição' => ['original', 'medido_em', '2026-12-01 08:20'],
+    'original troca a placa' => ['original', 'placa', 'XYZ9A87'],
+    'remedição muda de obra' => ['remedicao', 'obra_id', 'outra obra'],
+    'remedição passa do prazo de 30 minutos' => ['remedicao', 'medido_em', '2026-12-01 09:00'],
+    'remedição troca a placa' => ['remedicao', 'placa', 'XYZ9A87'],
+]);
+
+// Controles: o que não mexe na carga continua editável.
+it('deixa editar a temperatura e a observação de uma remedição', function () {
+    $remedicao = Medicao::factory()->create([
+        'obra_id' => $this->obra->id,
+        'user_id' => $this->usuario->id,
+        'placa' => 'ABC1D23',
+        'medido_em' => '2026-12-01 08:10',
+        'medicao_original_id' => $this->original->id,
+    ]);
+
+    $this->actingAs($this->usuario)
+        ->putJson("/api/medicoes/{$remedicao->id}", ['temperatura' => 145, 'observacao' => 'Digitei errado'])
+        ->assertOk()
+        ->assertJsonPath('data.status', 'reprovado');
+});
+
+it('aceita a edição completa que reenvia a obra, a placa e o horário sem mudar', function () {
+    Medicao::factory()->create([
+        'obra_id' => $this->obra->id,
+        'user_id' => $this->usuario->id,
+        'placa' => 'ABC1D23',
+        'medido_em' => '2026-12-01 08:10',
+        'medicao_original_id' => $this->original->id,
+    ]);
+
+    $this->actingAs($this->usuario)
+        ->putJson("/api/medicoes/{$this->original->id}", [
+            'obra_id' => $this->obra->id,
+            'placa' => 'abc1d23',
+            'medido_em' => '2026-12-01 08:00',
+            'observacao' => 'Conferido',
+        ])
+        ->assertOk()
+        ->assertJsonPath('data.observacao', 'Conferido');
+});
+
+it('deixa mudar o horário de uma medição que não tem remedição', function () {
+    $this->actingAs($this->usuario)
+        ->putJson("/api/medicoes/{$this->original->id}", ['medido_em' => '2026-12-01 07:30'])
+        ->assertOk()
+        ->assertJsonPath('data.medido_em', '2026-12-01 07:30');
 });

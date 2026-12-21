@@ -5,7 +5,8 @@ use App\Models\Obra;
 use App\Models\User;
 
 // Regra 7 de docs/regras.md: o resumo mostra total, aprovadas, reprovadas, percentual
-// e a temperatura média de todas as medições. Obra sem medição mostra tudo zerado.
+// e a temperatura média das cargas, aprovadas e reprovadas. Obra sem medição mostra tudo zerado.
+// Aqui nenhuma carga foi medida de novo; o caso com remedição está em RemedicaoTest.
 
 beforeEach(function () {
     $this->usuario = User::factory()->create();
