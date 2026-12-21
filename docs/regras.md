@@ -20,9 +20,10 @@ Estas são as regras que o sistema deveria seguir. Quando o sistema e este docum
 
 ## Resumo da obra
 
-7. O resumo mostra o total de medições da obra, quantas foram aprovadas, quantas foram reprovadas, o percentual
-   de aprovação e a temperatura média de todas as medições. Uma obra sem medição mostra tudo zerado. Quando uma
-   carga foi medida de novo, ela conta uma vez só, pelo resultado da última medição (regra 9).
+7. O resumo mostra o total de cargas da obra, quantas foram aprovadas, quantas foram reprovadas, o percentual
+   de aprovação e a temperatura média das cargas, aprovadas e reprovadas. Cada carga conta uma vez só, pela
+   temperatura e pelo resultado da última medição (regra 9). Carga que não foi medida de novo tem uma medição só.
+   Uma obra sem medição mostra tudo zerado.
 
 ## Erros
 
@@ -35,4 +36,5 @@ Estas são as regras que o sistema deveria seguir. Quando o sistema e este docum
    primeira medição da carga. A nova medição precisa ser da mesma obra, ter a mesma placa, ser feita depois da
    última medição da carga e até 30 minutos depois da primeira. Pode medir de novo quantas vezes precisar,
    enquanto a carga continuar reprovada. No resumo vale a última medição, e as anteriores ficam como histórico.
-   Apagar a primeira medição apaga as remedições da carga.
+   Apagar a primeira medição apaga as remedições da carga. Depois que a carga tem remedição, a obra, a placa e o
+   horário das medições dela não mudam pela edição; a temperatura e a observação continuam editáveis.
