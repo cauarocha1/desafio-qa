@@ -220,5 +220,5 @@ case "$1" in
     controle) prova_controle ;;
     seg) prova_seg ;;
     remedicao) prova_remedicao ;;
-    *) echo "Uso: bash docs/evidencias/provas.sh <número da prova>"; exit 1 ;;
+    *) echo "Uso: bash docs/evidencias/provas.sh <1 a 12 | 15 a 18 | controle | seg | remedicao>"; exit 1 ;;
 esac
